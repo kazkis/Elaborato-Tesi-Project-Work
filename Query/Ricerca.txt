@@ -1,0 +1,114 @@
+WITH RECURSIVE percorsi AS (
+  SELECT 
+    c.codice_corsa,
+    c.codice_mezzo,
+    ARRAY[
+      ROW(
+        fs.codice_fermata,
+        fe.codice_fermata,
+        fs.data_ora_partenza_prevista,
+        fe.data_ora_arrivo_prevista,
+        t.classe_servizio,
+        t.prezzo_base
+      )
+    ]::record[] AS tratte,
+    ARRAY[c.codice_corsa] AS corse_usate,
+    ARRAY[fs.codice_fermata, fe.codice_fermata] AS fermate_visitate,
+    fe.codice_fermata AS ultima_fermata
+  FROM corsa c
+  JOIN fermata_corsa fs ON 
+    fs.codice_corsa = c.codice_corsa AND 
+    fs.codice_fermata = 1  -- fermata di partenza
+  JOIN fermata_corsa fe ON 
+    fe.codice_corsa = c.codice_corsa AND 
+    fe.ordine_fermata > fs.ordine_fermata
+  LEFT JOIN tariffa t ON 
+    t.fermata_origine = fs.codice_fermata AND 
+    t.fermata_destinazione = fe.codice_fermata AND
+    t.tipo_mezzo = (SELECT tipo_mezzo FROM mezzo_trasporto WHERE codice_mezzo = c.codice_mezzo)
+
+  UNION ALL
+
+  SELECT
+    c2.codice_corsa,
+    c2.codice_mezzo,
+    p.tratte || ROW(
+      fs2.codice_fermata,
+      fe2.codice_fermata,
+      fs2.data_ora_partenza_prevista,
+      fe2.data_ora_arrivo_prevista,
+      t2.classe_servizio,
+      t2.prezzo_base
+    ),
+    p.corse_usate || c2.codice_corsa,
+    ARRAY_APPEND(p.fermate_visitate, fe2.codice_fermata),
+    fe2.codice_fermata
+  FROM percorsi p
+  JOIN corsa c2 ON NOT c2.codice_corsa = ANY(p.corse_usate)
+  JOIN fermata_corsa fs2 ON 
+    fs2.codice_corsa = c2.codice_corsa AND 
+    fs2.codice_fermata = p.ultima_fermata
+  JOIN fermata_corsa fe2 ON 
+    fe2.codice_corsa = c2.codice_corsa AND 
+    fe2.ordine_fermata > fs2.ordine_fermata
+  LEFT JOIN tariffa t2 ON 
+    t2.fermata_origine = fs2.codice_fermata AND 
+    t2.fermata_destinazione = fe2.codice_fermata AND
+    t2.tipo_mezzo = (SELECT tipo_mezzo FROM mezzo_trasporto WHERE codice_mezzo = c2.codice_mezzo)
+  WHERE 
+    fs2.data_ora_partenza_prevista >= (
+      SELECT MAX((x).data_arrivo)
+      FROM unnest(p.tratte) AS x(
+        fermata_partenza INT,
+        fermata_arrivo INT,
+        data_partenza TIMESTAMP,
+        data_arrivo TIMESTAMP,
+        classe_servizio TEXT,
+        prezzo NUMERIC
+      )
+    )
+    AND fs2.data_ora_partenza_prevista <= (
+      SELECT MAX((x).data_arrivo)
+      FROM unnest(p.tratte) AS x(
+        fermata_partenza INT,
+        fermata_arrivo INT,
+        data_partenza TIMESTAMP,
+        data_arrivo TIMESTAMP,
+        classe_servizio TEXT,
+        prezzo NUMERIC
+      )
+    ) + INTERVAL '2 hours'
+    AND fe2.codice_fermata <> ALL(p.fermate_visitate)
+)
+
+SELECT
+  mt.nome_mezzo,
+  fp.nome_fermata AS stazione_partenza,
+  fa.nome_fermata AS stazione_arrivo,
+  tr.data_partenza,
+  tr.data_arrivo,
+  MAX(CASE WHEN tr.classe_servizio = 'Smart' THEN tr.prezzo END) AS prezzo_smart,
+  MAX(CASE WHEN tr.classe_servizio = 'Prima' THEN tr.prezzo END) AS prezzo_prima,
+  MAX(CASE WHEN tr.classe_servizio = 'Club' THEN tr.prezzo END) AS prezzo_club,
+  array_length(p.corse_usate, 1) - 1 AS numero_cambi
+FROM percorsi p
+JOIN LATERAL unnest(p.tratte) AS tr(
+  fermata_partenza INT,
+  fermata_arrivo INT,
+  data_partenza TIMESTAMP,
+  data_arrivo TIMESTAMP,
+  classe_servizio TEXT,
+  prezzo NUMERIC
+) ON TRUE
+JOIN fermata fp ON fp.codice_fermata = tr.fermata_partenza
+JOIN fermata fa ON fa.codice_fermata = tr.fermata_arrivo
+JOIN mezzo_trasporto mt ON mt.codice_mezzo = p.codice_mezzo
+WHERE p.ultima_fermata = 3  -- fermata di destinazione
+GROUP BY 
+  mt.nome_mezzo,
+  fp.nome_fermata,
+  fa.nome_fermata,
+  tr.data_partenza,
+  tr.data_arrivo,
+  p.corse_usate
+ORDER BY tr.data_partenza;

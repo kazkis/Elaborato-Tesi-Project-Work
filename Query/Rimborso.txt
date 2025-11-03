@@ -1,0 +1,10 @@
+WITH updated_biglietto AS (
+  UPDATE biglietto
+  SET stato_biglietto = 'Rimborsato'
+  WHERE codice_biglietto = 8
+    AND stato_biglietto NOT IN ('Rimborsato')
+  RETURNING codice_prenotazione, prezzo
+)
+INSERT INTO pagamento (codice_prenotazione, importo, metodo_pagamento, data_ora_pagamento, stato_transazione)
+SELECT codice_prenotazione, prezzo, 'Rimborso', NOW(), 'in_attesa'
+FROM updated_biglietto;

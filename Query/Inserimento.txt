@@ -1,0 +1,23 @@
+DO $$
+DECLARE 
+  var_codice_prenotazione INTEGER;
+  var_codice_biglietto INTEGER;
+BEGIN
+  INSERT INTO prenotazione (cf_cliente, data_ora_prenotazione, numero_passeggeri, stato_prenotazione)
+  VALUES ('RSSMRA85M01H501Z', NOW(), 1, 'Confermata')
+  RETURNING codice_prenotazione INTO var_codice_prenotazione;
+
+  INSERT INTO biglietto (codice_prenotazione, codice_corsa, id_passeggero, prezzo, data_ora_emissione, classe_servizio, posto, stato_biglietto)
+  VALUES (var_codice_prenotazione, 6, 1, 79.90, NOW(), 'Smart', '12D', 'Valido')
+  RETURNING codice_biglietto INTO var_codice_biglietto;
+
+  INSERT INTO segmento_viaggio (codice_biglietto, fermata_salita, fermata_discesa, ordine_salita, ordine_discesa)
+  VALUES (var_codice_biglietto, 1, 3, 1, 2);
+
+  -- ipotizzando che la seconda corsa parta dalla fermata 3 e arrivi alla fermata 5
+  INSERT INTO segmento_viaggio (codice_biglietto, fermata_salita, fermata_discesa, ordine_salita, ordine_discesa)
+  VALUES (var_codice_biglietto, 3, 5, 2, 3);
+
+  INSERT INTO pagamento (codice_prenotazione, importo, metodo_pagamento, data_ora_pagamento, stato_transazione)
+  VALUES (var_codice_prenotazione, 79.90, 'Carta di credito', NOW(), 'Completato');
+END$$;

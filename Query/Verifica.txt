@@ -1,0 +1,13 @@
+SELECT
+  b.codice_biglietto,
+  c.nome,
+  c.cognome,
+  b.stato_biglietto,
+  b.data_ora_emissione
+FROM biglietto b
+JOIN prenotazione p ON b.codice_prenotazione = p.codice_prenotazione
+JOIN cliente c ON p.cf_cliente = c.cf
+WHERE b.codice_biglietto = 1
+  AND c.nome = 'Maria'
+  AND c.cognome = 'Rossi'
+  AND b.stato_biglietto = 'Valido';

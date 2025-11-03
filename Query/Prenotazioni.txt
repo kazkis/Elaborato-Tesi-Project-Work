@@ -1,0 +1,15 @@
+SELECT
+    corsa.data_ora_partenza AS data_viaggio,
+    mezzo_trasporto.nome_mezzo AS treno,
+    biglietto.posto,
+    fermata_salita.nome_fermata AS stazione_partenza,
+    fermata_discesa.nome_fermata AS stazione_arrivo
+FROM prenotazione
+JOIN biglietto ON biglietto.codice_prenotazione = prenotazione.codice_prenotazione
+JOIN corsa ON biglietto.codice_corsa = corsa.codice_corsa
+JOIN mezzo_trasporto ON corsa.codice_mezzo = mezzo_trasporto.codice_mezzo
+JOIN segmento_viaggio ON segmento_viaggio.codice_biglietto = biglietto.codice_biglietto
+JOIN fermata AS fermata_salita ON segmento_viaggio.fermata_salita = fermata_salita.codice_fermata
+JOIN fermata AS fermata_discesa ON segmento_viaggio.fermata_discesa = fermata_discesa.codice_fermata
+WHERE prenotazione.cf_cliente = 'BNCLNZ90P25F205X'
+ORDER BY corsa.data_ora_partenza, segmento_viaggio.ordine_salita;
